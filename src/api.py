@@ -69,6 +69,15 @@ def process_event(raw: dict) -> dict:
     investigation_event = {key: value for key, value in raw.items()
                            if key not in {"label", "scenario"}}
     investigation_event["scenario"] = "traffic event"
+    scenario_text = str(raw.get("scenario", ""))
+    if scenario_text.lower().startswith("live capture"):
+        investigation_event["data_source"] = (
+            "live packet capture; approximate packet-window aggregates that do not reproduce "
+            "the CICIoT2023 flow-feature extraction")
+    elif "CICIoT2023" in scenario_text:
+        investigation_event["data_source"] = "held-out CICIoT2023 benchmark feature row"
+    else:
+        investigation_event["data_source"] = "dashboard demonstration event"
     report = investigate(investigation_event, probability) if prediction else None
     return save(raw, features, prediction, probability, report)
 
@@ -124,10 +133,30 @@ def capture_stop():
 
 @app.get("/api/agent/status")
 def agent_status():
-    configured = bool(os.getenv("OPENAI_API_KEY"))
-    return {"mode": "llm_tool_calling" if configured else "rules_fallback",
-            "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini") if configured else None,
-            "tools": ["inspect_flow_window", "search_iot_security_notes", "review_device_history"]}
+    configured = bool(os.getenv("GEMINI_API_KEY") or os.getenv("OPENAI_API_KEY"))
+    return {"mode": "configured_unverified" if configured else "rules_fallback",
+            "key_present": configured,
+            "provider": "Gemini Developer API · native integration",
+            "model": os.getenv("GEMINI_MODEL", os.getenv("OPENAI_MODEL", "gemini-3.5-flash-lite")) if configured else None,
+            "tools": ["inspect_device_behavior", "search_threat_context", "review_device_history"]}
+
+
+@app.post("/api/agent/test")
+def test_agent_connection():
+    """Exercise the coordinator with synthetic data without storing a database event."""
+    event = {
+        "device_id": "synthetic-agent-diagnostic", "scenario": "synthetic connection diagnostic",
+        "header_length": 20.0, "protocol_type": 6.0, "time_to_live": 64.0,
+        "rate": 12.0, "fin_flag_number": 0.0, "syn_flag_number": 0.25,
+        "rst_flag_number": 0.0, "psh_flag_number": 0.25, "ack_flag_number": 0.5,
+        "total_size": 500.0, "inter_arrival_time": 0.04,
+    }
+    report = investigate(event, 0.75)
+    return {"ok": report["agent_mode"] == "llm_tool_calling",
+            "agent_mode": report["agent_mode"], "model": report.get("agent_model"),
+            "provider_error": report.get("provider_error"),
+            "summary": report.get("summary"),
+            "agent_reports": report.get("agent_reports", [])}
 
 
 @app.post("/api/events")

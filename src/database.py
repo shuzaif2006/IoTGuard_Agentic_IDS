@@ -79,7 +79,7 @@ def device_history(device_id: str, limit: int = 8) -> list[dict]:
         rows = conn.execute("""SELECT timestamp, scenario, prediction, probability, features
             FROM events WHERE device_id=? ORDER BY id DESC LIMIT ?""", (device_id, min(max(limit, 1), 20))).fetchall()
     return [{"timestamp": r["timestamp"], "scenario": r["scenario"],
-             "prediction": "Intrusion" if r["prediction"] else "Benign",
+             "prediction": "Model flagged" if r["prediction"] else "Model marked benign",
              "probability": r["probability"], "features": json.loads(r["features"])} for r in rows]
 
 

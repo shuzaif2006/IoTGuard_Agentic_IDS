@@ -8,9 +8,9 @@
 - A FastAPI service accepts traffic-window summaries, records results in SQLite, and exposes a local dashboard.
 - The dashboard can start and stop an Npcap/Scapy capture worker for a selected interface and IPv4 device, then show new predictions and the persistent SQLite history.
 - Capture summarizes IPv4 packet metadata only; it does not store packet payloads or PCAP files.
-- On a flagged event, a LangGraph ReAct agent can choose read-only tools to inspect the flow, retrieve relevant passages from a local security knowledge file, and look up prior events for the same device.
+- On a flagged event, three named specialist agents inspect device behavior, retrieve local threat context, and review prior SQLite history. A bounded LangGraph Gemini coordinator calls those specialists and synthesizes their evidence using LangChain's Gemini-native integration so Gemini thought signatures survive tool-call turns.
 - The agent returns an evidence-oriented advisory report. It has no tool that blocks, isolates, or reconfigures devices.
-- If no LLM provider is configured, the IDS remains runnable and reports a clearly labelled `rules_fallback`; that mode is not the LLM agent.
+- If Gemini is unavailable, the specialist evidence is still shown and the coordinator reports a clearly labelled `rules_fallback`; that mode is not the LLM agent. **Test Gemini agent** runs a synthetic diagnostic without storing an event.
 
 ## Run locally on Windows
 
@@ -35,14 +35,14 @@ Open [http://127.0.0.1:8081](http://127.0.0.1:8081). The dashboard contains live
 
 ## Enable the actual LLM tool-using agent
 
-Copy the example configuration and set a key for an OpenAI-compatible chat API:
+Copy the example configuration and set your Gemini API key:
 
 ```powershell
 Copy-Item .env.example .env
 notepad .env
 ```
 
-Set `OPENAI_API_KEY`, `OPENAI_MODEL`, and, if needed, `OPENAI_BASE_URL` in `.env`, then restart Uvicorn. `/api/agent/status` and each investigation report expose the active mode. A model that supports tool/function calling is required. You can point `OPENAI_BASE_URL` at a compatible local model server; the server and model must support tool calls. **Do not commit `.env`.** The configured model receives device identifiers, CIC feature values, and recent event history. Keep the demo data local unless you are authorized to share it with that provider.
+Set `GEMINI_API_KEY` in `.env` or Windows Environment Variables, then launch with `./start_iotguard.ps1`. The launcher selects `gemini-3.5-flash-lite`; `/api/agent/status` reports the selected model, and **Test Gemini agent** verifies tool calling. **Do not commit `.env`.** The configured model receives device labels, feature values, and recent event history. Keep demo data local unless you are authorized to share it with the provider.
 
 ## Demo workflow
 
@@ -51,7 +51,7 @@ Set `OPENAI_API_KEY`, `OPENAI_MODEL`, and, if needed, `OPENAI_BASE_URL` in `.env
 3. Generate authorized traffic from/to that target. Capture windows appear in the log; event records refresh automatically and persist in SQLite after a server restart.
 4. Select an event and explain its numeric features, classifier score, and, if flagged, investigation-agent evidence and human checks.
 5. Use a held-out CICIoT2023 benchmark sample only when you need a known benign/attack label comparison; it is separate from live capture.
-6. Stop capture. Explain that live features are approximate and predictions are experimental.
+6. Stop capture. Explain that live features are approximate and predictions are experimental; ordinary laptop browsing can be flagged and this is not a confirmed intrusion detector for arbitrary networks.
 
 ## Architecture
 
@@ -64,13 +64,14 @@ flowchart LR
     API --> FE[Feature mapping]
     FE --> RF[Random Forest classifier]
     RF -->|Benign| DB[(SQLite event history)]
-    RF -->|Flagged| LG[LangGraph investigation agent]
-    LG --> T1[Inspect flow features]
-    LG --> T2[Retrieve local security notes]
-    LG --> T3[Read same-device history]
-    T1 --> LLM[OpenAI-compatible tool-calling LLM]
-    T2 --> LLM
-    T3 --> LLM
+    RF -->|Flagged| DA[Device Behavior Agent]
+    DA --> TC[Threat Context Agent]
+    TC --> HA[Device History Agent]
+    HA --> LG[Investigation Coordinator · LangGraph]
+    LG -->|tool calls| DA
+    LG -->|tool calls| TC
+    LG -->|tool calls| HA
+    LG --> LLM[Gemini tool-calling model]
     LLM --> R[Advisory report, human review required]
     R --> DB
     DB --> UI

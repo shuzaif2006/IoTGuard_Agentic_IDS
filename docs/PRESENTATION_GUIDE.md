@@ -14,11 +14,12 @@ The project's specific contribution is a demonstration of a **two-stage workflow
 
 The LLM-enabled mode is agentic because the model receives an investigation goal, can select among tools, observes tool results, may call further tools, and then prepares a final response. LangGraph runs the bounded ReAct loop. The tools are:
 
-1. `inspect_flow_window` — returns measured features and simple candidate indicators.
-2. `search_iot_security_notes` — retrieves local knowledge passages relevant to the question.
-3. `review_device_history` — reads recent stored windows for the same device.
+1. **Device Behavior Agent** — checks packet-window rate, TTL, TCP flags, and timing against simple reference rules.
+2. **Threat Context Agent** — retrieves relevant passages from the bundled IoT security notes.
+3. **Device History Agent** — reads earlier saved windows for that device from SQLite.
+4. **Investigation Coordinator Agent** — Gemini calls the three specialist tools, combines their outputs, and writes a cautious analyst brief.
 
-The loop is limited by a recursion cap. A report is labeled `llm_tool_calling` only after the model has called all three evidence tools and returned a final report; if the provider fails or skips evidence collection, the system returns a clearly labeled deterministic rules fallback. Tools are read-only. The fallback is **not** Agentic AI. To demonstrate the LLM agent at review, configure a tool-calling model, run an event the classifier flags, and confirm that event's report says `llm_tool_calling` and lists the tool results before presenting.
+The Gemini coordinator uses a bounded LangGraph tool loop. The three local specialists run first and return visible evidence. The coordinator is labeled `llm_tool_calling` only after it has consulted all three specialists and returned a final report. If Gemini is unavailable, specialist evidence still appears, but the coordinator is clearly labeled as a deterministic fallback; that fallback is **not** an LLM agent. Use **Test Gemini agent** in the dashboard to test the real tool loop with synthetic data before the demo.
 
 ## Suggested live demonstration
 
